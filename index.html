@@ -70,6 +70,9 @@ input,select,textarea{width:100%;padding:10px;margin:4px 0 8px;border:1px solid 
 .pj-turn{font-size:2.2em;margin:.2em 0}
 .pj-turn strong{font-family:var(--comic-font);font-weight:400;color:var(--red);letter-spacing:.03em}
 .pj-count{font-family:var(--comic-font);font-size:5em;line-height:1;margin:.2em 0}
+/* intesa: la parola da far indovinare, grande, per chi guarda lo schermo */
+.pj-word{font-family:var(--comic-font);font-size:4.2em;line-height:1.1;letter-spacing:.03em;text-align:center;background:var(--yellow);color:#000;border:.07em solid var(--ink);border-radius:.25em;box-shadow:.07em .07em 0 var(--ink);padding:.2em .5em;margin:.25em 0}
+.pj-word + .pj-count{font-size:2.2em}
 .pj-count small{font-family:system-ui,sans-serif;font-size:.25em;font-weight:700}
 .pj-words{display:flex;flex-wrap:wrap;gap:.4em;margin:.4em 0}
 .pj-words span{font-size:1.3em;font-weight:700;padding:.2em .6em;border:.08em solid var(--ink);border-radius:.4em;background:#eee;opacity:.6}
@@ -386,7 +389,7 @@ function partial(q, me, shown, two, one){
 }
 /* squadre prenotate in ordine di tempo (domande a prenotazione e a indizi) */
 function buzzes(q){
-  return teams().filter(t => t.confirmed && t.id !== q.team && ST.answers?.[t.id]?.[q.id])
+  return teams().filter(t => t.confirmed && ST.answers?.[t.id]?.[q.id])
     .map(t => ({...t, t: ST.answers[t.id][q.id].t})).sort((a,b) => a.t - b.t);
 }
 
@@ -408,7 +411,8 @@ function intesaMark(right){
   if (!s.queue.length) return;
   const w = s.queue.shift();
   if (right) s.ok.push(w); else s.queue.push(w);
-  DB.ref("quiz/intesa/" + q.id).set({ started: true, queue: s.queue, ok: s.ok });
+  /* current: la parola da indovinare, che il proiettore mostra a chi dà gli indizi (chi indovina è di spalle) */
+  DB.ref("quiz/intesa/" + q.id).set({ started: true, queue: s.queue, ok: s.ok, current: s.queue.length ? arr((SECRET[q.id] || {}).words)[s.queue[0]] || "" : "" });
 }
 
 /* regia: chi ha prenotato, ben visibile, accanto al pulsante per riaprire */
@@ -939,11 +943,11 @@ function nextStep(){
       return { text: `Sul proiettore c'è l'apertura della manche "${roundOf(q).title}". Presentala, poi avvia la domanda.`,
         label: `▶ Avvia la domanda ${posInRound(q)}`, why: gate, run: () => goQ(i) };
     case "domanda":
-      if (q.type === "prova") return { text: `Tocca a <strong>${h(teamName(q.team))}</strong>: ${q.draw ? "dai al loro concorrente il tablet della lavagna (la parola la legge lì, in alto) e via al tempo: il disegno compare sul proiettore." : "di' all'orecchio del loro concorrente la parola qui sotto, poi via al tempo."} Le <strong>altre</strong> squadre si prenotano: se chi è primo indovina dagli i punti, se sbaglia riapri le prenotazioni.`, label: "Mostra la soluzione", run: showSol };
+      if (q.type === "prova") return { text: `Tocca a <strong>${h(teamName(q.team))}</strong>: ${q.draw ? "dai al loro concorrente il tablet della lavagna (la parola la legge lì, in alto) e via al tempo: il disegno compare sul proiettore." : "di' all'orecchio del loro concorrente la parola qui sotto, poi via al tempo."} Tutte le squadre si prenotano, anche la sua: se chi è primo indovina dagli i punti, se sbaglia riapri le prenotazioni.`, label: "Mostra la soluzione", run: showSol };
       if (q.type === "intesa") {
         const s = intesaState(q);
         if (!s.queue.length) return { text: `<span class="all-in">✅ ${h(teamName(q.team))} ha indovinato tutte le parole!</span>`, label: "Mostra il risultato", hot: true, run: showSol };
-        return { text: `Intesa vincente per <strong>${h(teamName(q.team))}</strong>: chi dà gli indizi guarda la parola qui sotto (solo lui!) e la fa indovinare ai compagni. Premi <strong>Indovinata</strong> o <strong>Passo</strong>; le passate tornano in fondo.`, label: "Chiudi il turno e mostra il risultato", run: showSol };
+        return { text: `Intesa vincente per <strong>${h(teamName(q.team))}</strong>: chi indovina sta di spalle al proiettore, i compagni leggono la parola sullo schermo e gliela descrivono. Premi <strong>Indovinata</strong> o <strong>Passo</strong>; le passate tornano in fondo.`, label: "Chiudi il turno e mostra il risultato", run: showSol };
       }
       if (q.type === "indizi") return { text: "Svela gli indizi uno alla volta. Quando una squadra prenotata indovina, assegnale i punti qui sotto, poi mostra la soluzione.", label: "Mostra la soluzione", run: showSol };
       if (q.type === "prenota") return { text: "Le squadre si prenotano. Ascolta chi ha premuto per primo: se indovina assegnagli i punti, se sbaglia riapri le prenotazioni.", label: "Mostra la soluzione", run: showSol };
@@ -993,6 +997,10 @@ function doNext(phase, idx){
   if (tooFast("next") || c.phase !== phase || (c.idx || 0) !== idx) return;
   const s = nextStep();
   if (s.why || !s.run) return;
+  /* nelle domande con i punti dati a mano, mostrare la soluzione senza averne dati a nessuno è quasi sempre una dimenticanza */
+  const q = curQ();
+  if (s.run === showSol && ["prenota", "indizi", "prova"].includes(q?.type) && !Object.keys(q.awarded || {}).length
+      && !confirm("Nessuna squadra ha ricevuto punti in questa domanda. Vuoi mostrare comunque la soluzione?")) return;
   document.querySelectorAll(".next-btn").forEach(b => b.disabled = true);
   s.run();
 }
@@ -1160,7 +1168,9 @@ async function goQ(i){
   }
   const up = { "quiz/config": {phase: "domanda", idx: i, start: TS, clueAt: TS, clues: 1, secs: qSecs(l[i])} };
   up["quiz/reveal/" + l[i].id] = null;
-  up["quiz/intesa/" + l[i].id] = null;
+  /* intesa: si parte dalla prima parola, già visibile sul proiettore */
+  const iw = l[i].type === "intesa" ? arr((SECRET[l[i].id] || {}).words) : [];
+  up["quiz/intesa/" + l[i].id] = iw.length ? { started: true, queue: iw.map((_, k) => k), ok: [], current: iw[0] } : null;
   up["quizDraw/" + l[i].id] = null;
   teams().forEach(t => up[`quiz/answers/${t.id}/${l[i].id}`] = null);
   return DB.ref().update(up);
@@ -1384,7 +1394,8 @@ function viewProj(){
     intesa = rw.length
       ? `<div class="pj-words">${rw.map((w,i) => `<span class="${s.ok.includes(i) ? "ok" : ""}">${s.ok.includes(i) ? "✓ " : ""}${h(w)}</span>`).join("")}</div>
          <div class="pj-box pj-sol">${s.ok.length} ${s.ok.length === 1 ? "parola indovinata" : "parole indovinate"}: +${ptsNow(q)} ${ptsNow(q) === 1 ? "punto" : "punti"}</div>`
-      : `<div class="pj-count">${s.ok.length}<small> / ${Number(q.nwords) || 0} parole indovinate</small></div>`;
+      : `${ph === "domanda" && ST.intesa?.[q.id]?.current ? `<div class="pj-word">${h(ST.intesa[q.id].current)}</div>` : ""}
+         <div class="pj-count">${s.ok.length}<small> / ${Number(q.nwords) || 0} parole indovinate</small></div>`;
   }
   const left = remaining();
   const timer = ph === "domanda" && qSecs(q) ? `<span class="pj-timer tick">${left === null ? "" : Math.max(0, Math.ceil(left / 1000)) + " s"}</span>` : ph === "risposte" && !rv.answer ? `<span class="pj-timer">Tempo!</span>` : "";
@@ -1436,13 +1447,11 @@ function viewPlayer(){
   const mineTurn = q.team === myTeam;
   if (q.type === "intesa") {
     const s = intesaState(q);
-    pad = mineTurn ? `<p class="big">🗣 Tocca a voi!</p><p>Indovinate le parole che vi descrive il vostro compagno.</p><p class="big">${s.ok.length} indovinate</p>`
+    pad = mineTurn ? `<p class="big">🗣 Tocca a voi!</p><p>Chi indovina si mette di spalle al proiettore: i compagni leggono la parola sullo schermo e gliela descrivono.</p><p class="big">${s.ok.length} indovinate</p>`
       : `<p class="big">Tocca a ${h(teamName(q.team))}</p><p>Occhi sul proiettore e silenzio: niente suggerimenti!</p>`;
-  } else if (q.type === "prova" && mineTurn) {
-    pad = `<p class="big">🎭 Tocca a voi!</p><p>Il vostro concorrente va dal presentatore a sentire la parola. Le altre squadre devono indovinarla: voi non potete prenotarvi.</p>`;
   } else if (isBuzz(q)) {
     const info = q.type === "indizi" ? `<p class="muted">Indizio ${c.clues || 1} di ${clueCount(q)} · vale ${ptsNow(q)} punti</p>`
-      : q.type === "prova" ? `<p>Si esibisce <strong>${h(teamName(q.team))}</strong>: indovinate!</p>` : "";
+      : q.type === "prova" ? (mineTurn ? `<p class="big">🎭 Tocca a voi!</p><p>Il vostro concorrente si esibisce: potete indovinare anche voi!</p>` : `<p>Si esibisce <strong>${h(teamName(q.team))}</strong>: indovinate!</p>`) : "";
     pad = info + (mine ? `<p class="big">✅ Sei prenotato: rispondi a voce!</p>`
       : `<button class="btn big-opt" ${dis} onclick="answer('Prenotato')">🔔 PRENOTATI</button>`);
   } else if (q.type === "scelta") {
@@ -1460,9 +1469,9 @@ function answer(v){
   const r = remaining();
   /* la pagina potrebbe essere ancora quella vecchia: a tempo scaduto la risposta non parte */
   if (!v || cfg().phase !== "domanda" || (r !== null && r <= 0) || !ST.teams?.[myTeam]?.confirmed) return;
-  /* nelle prove la squadra di turno non risponde, e nell'intesa non risponde nessuno dal telefono */
+  /* nell'intesa non risponde nessuno dal telefono: indovinano a voce i compagni */
   const q = curQ();
-  if (q.team === myTeam || q.type === "intesa") return;
+  if (q.type === "intesa") return;
   DB.ref(`quiz/answers/${myTeam}/${q.id}`).set({value: v.slice(0, 200), t: TS});
 }
 /* le iscrizioni sono aperte solo prima della partita; dopo si può solo rientrare in una squadra già iscritta */
