@@ -506,9 +506,16 @@ let AC = null, buzzSeen = { key: "", n: 0 }, lastQ = { id: "", phase: "" }, last
 /* il presentatore fa suonare il proiettore per provare il volume delle casse */
 const testSound = kind => setConfig({ soundTest: { kind, at: TS } });
 const soundOn = () => AC?.state === "running";
+/* il pulsante giallo segue lo stato dell'audio: creato durante un clic, l'audio di solito parte subito
+   senza passare da resume(), quindi bisogna ridisegnare anche in quel caso */
+const syncSoundBtn = () => { if (!!document.querySelector(".pj-snd") === soundOn()) render(); };
 function unlockSound(){
-  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  if (!soundOn()) AC.resume().then(render, () => {});
+  if (!AC) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    AC.onstatechange = syncSoundBtn;
+  }
+  if (!soundOn()) AC.resume().catch(() => {});
+  syncSoundBtn();
 }
 /* ottone: dente di sega con un filtro che si apre all'attacco, vibrato sulle note lunghe */
 function trumpet(first){
