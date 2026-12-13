@@ -596,8 +596,8 @@ function viewHost(){
   if (tab === "Squadre") return hostTeams();
   if (tab === "Gioco") return hostGame();
   return `<div class="card" style="text-align:center"><p><strong>Concorrenti</strong>: inquadrano il codice per collegarsi.</p><div class="qr" data-qr="${h(link("p=1"))}"></div><p class="muted" style="word-break:break-all">${h(link("p=1"))}</p></div>
-    <div class="card"><strong>Proiettore</strong><p class="muted">Apri questo indirizzo sul computer collegato al proiettore e premi F11 per lo schermo intero.</p><p style="word-break:break-all"><a href="${h(link("proiettore"))}" target="_blank">${h(link("proiettore"))}</a></p></div>
-    <div class="card"><strong>Lavagna (prove di disegno)</strong><p class="muted">Apri questo indirizzo sul tablet o sul telefono su cui si disegna: quello che si disegna compare sul proiettore. Contiene la parola segreta del presentatore: non mostrarlo ai giocatori.</p><p style="word-break:break-all"><a href="${h(boardLink())}" target="_blank">${h(boardLink())}</a></p></div>`;
+    <div class="card" style="text-align:center"><strong>Proiettore</strong><p class="muted">Inquadra il codice con il dispositivo collegato al proiettore (o apri l'indirizzo) e metti lo schermo intero.</p><div class="qr" data-qr="${h(link("proiettore"))}"></div><p style="word-break:break-all"><a href="${h(link("proiettore"))}" target="_blank">${h(link("proiettore"))}</a></p></div>
+    <div class="card" style="text-align:center"><strong>Lavagna (prove di disegno)</strong><p class="muted">Inquadra il codice con il tablet o il telefono su cui si disegna: quello che si disegna compare sul proiettore.</p><p class="msg-warn"><strong>Contiene la parola segreta del presentatore: non mostrarlo ai giocatori.</strong></p><div class="qr" data-qr="${h(boardLink())}"></div><p style="word-break:break-all"><a href="${h(boardLink())}" target="_blank">${h(boardLink())}</a></p></div>`;
 }
 
 function hostQuestions(){
