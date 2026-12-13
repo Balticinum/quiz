@@ -85,6 +85,7 @@ body.lavagna h1{display:none}
 .board-word{font-size:.85rem;color:#555}
 .board-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .board-col{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--ink);cursor:pointer;padding:0}
+.board-full{margin-left:auto}
 .board-tools .sel{outline:4px solid var(--yellow);outline-offset:2px}
 .board-area{flex:1;min-height:0;position:relative}
 .board-area canvas,.pj-draw canvas{position:absolute;left:50%;top:0;transform:translateX(-50%);border:3px solid var(--ink);border-radius:8px;background:#fff}
@@ -1286,7 +1287,8 @@ function viewBoard(){
     app.innerHTML = `<div class="board"><div class="board-bar"><span id="bInfo"></span><span class="board-word" id="bWord"></span></div>
       <div class="board-tools">${DRAW_COLORS.map(col => `<button class="board-col" style="background:${col}" data-c="${col}" onclick="boardTool('${col}')" aria-label="colore"></button>`).join("")}
         <button class="btn ghost" data-c="erase" onclick="boardTool('erase')">Gomma</button>
-        <button class="btn danger" onclick="boardClear()">Cancella tutto</button></div>
+        <button class="btn danger" onclick="boardClear()">Cancella tutto</button>
+        ${canFull() ? `<button class="btn ghost board-full" id="bFull" onclick="toggleFull()"></button>` : ""}</div>
       <div class="board-area"><canvas id="bCanvas"></canvas></div></div>`;
     setupBoard(document.getElementById("bCanvas"));
   }
@@ -1301,9 +1303,21 @@ function viewBoard(){
   document.getElementById("bWord").textContent = on ? "Parola: " + ((SECRET[q.id] || {}).answer || "") : "";
   document.querySelector(".board").classList.toggle("off", !on);
   document.querySelectorAll(".board-tools [data-c]").forEach(b => b.classList.toggle("sel", pen.erase ? b.dataset.c === "erase" : b.dataset.c === pen.color));
+  const fb = document.getElementById("bFull");
+  if (fb) fb.textContent = isFull() ? "Esci da schermo intero" : "⛶ Schermo intero";
   if (!on) pen.stroke = null;
   boardPaint();
 }
+/* schermo intero della lavagna: Safari su iPad lo ha solo con il prefisso webkit, l'iPhone per niente (lì il pulsante non c'è) */
+function canFull(){ return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); }
+function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function toggleFull(){
+  const d = document, e = d.documentElement;
+  const f = isFull() ? d.exitFullscreen || d.webkitExitFullscreen : e.requestFullscreen || e.webkitRequestFullscreen;
+  const tgt = isFull() ? d : e;
+  try { Promise.resolve(f.call(tgt)).catch(() => {}); } catch (err) {}
+}
+if (IS_BOARD) ["fullscreenchange", "webkitfullscreenchange"].forEach(ev => document.addEventListener(ev, viewBoard));
 function boardTool(c){
   pen.erase = c === "erase";
   if (!pen.erase) pen.color = c;
