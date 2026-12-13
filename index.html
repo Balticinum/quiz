@@ -162,6 +162,7 @@ body.proj h1{display:none}
 .pj-board span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;gap:2.5vh;min-height:0;overflow:hidden}
 .pj-title{font-size:4em}
+.pj-ready{font-family:var(--comic-font);font-size:2.6em;color:var(--ink);background:var(--yellow);border:.08em solid var(--ink);border-radius:.3em;padding:.1em .6em 0;box-shadow:.12em .12em 0 var(--ink);transform:rotate(-2deg)}
 .pj-teams{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;max-width:80vw}
 .pj-teams span{background:#fff;padding:.3em .8em;border-radius:99px;border:.1em solid var(--ink);font-weight:700;box-shadow:.12em .12em 0 var(--ink)}
 .pj-buzz{font-size:1.4em;margin-top:.4em}
@@ -950,6 +951,9 @@ function nextStep(){
         label: "▶ Estrai i turni e avvia la prima prova", why: gate, run: () => goQ(i) };
       return { text: `Sul proiettore c'è l'apertura della manche "${roundOf(q).title}". Presentala, poi avvia la domanda.`,
         label: `▶ Avvia la domanda ${posInRound(q)}`, why: gate, run: () => goQ(i) };
+    case "pronti":
+      return { text: `Sul proiettore c'è <strong>"Si prepara ${h(teamName(q.team))}"</strong>, senza parola né tempo. Chi indovina si mette di spalle al proiettore, i compagni davanti allo schermo. Quando sono pronti dai il via: parte il tempo e compare la prima parola.`,
+        label: "▶ Via! Parte il tempo", hot: true, run: () => goQ(i, true) };
     case "domanda":
       if (q.type === "prova") return { text: `Tocca a <strong>${h(teamName(q.team))}</strong>: ${q.draw ? "dai al loro concorrente il tablet della lavagna (la parola la legge lì, in alto) e via al tempo: il disegno compare sul proiettore." : "di' all'orecchio del loro concorrente la parola qui sotto, poi via al tempo."} Tutte le squadre si prenotano, anche la sua: se chi è primo indovina dagli i punti, se sbaglia riapri le prenotazioni.`, label: "Mostra la soluzione", run: showSol };
       if (q.type === "intesa") {
@@ -1090,7 +1094,7 @@ function hostGame(){
       ${q.team ? `<p>Tocca a: <strong>${h(teamName(q.team))}</strong></p>` : ""}
       ${q.template ? `<p class="muted">Una prova per squadra, con parole estratte da: ${h(arr(sec.words).join(", "))}</p>`
         /* nell'intesa chi dà gli indizi guarda questo schermo: le parole si vedono tutte solo a turno finito */
-        : q.type === "intesa" && ph === "domanda" ? ""
+        : q.type === "intesa" && ["pronti", "domanda"].includes(ph) ? ""
         : `<p>${q.type === "intesa" ? "Parole" : "Risposta"}: <strong class="${/da compilare/i.test(sec.answer || "") ? "msg-err" : ""}">${h(sec.answer)}</strong></p>`}
       ${sec.hint ? `<p class="muted">Aiuto: ${h(sec.hint)}</p>` : ""}
       ${sec.notes ? `<p class="muted">Note: ${h(sec.notes)}</p>` : ""}
@@ -1164,7 +1168,7 @@ function resetGame(withTeams){
 }
 
 /* avvia una domanda da zero: niente risposte o soluzioni rimaste da prima */
-async function goQ(i){
+async function goQ(i, go){
   let l = qs(); if (!l.length) return;
   i = Math.min(Math.max(i, 0), l.length - 1);
   /* una prova si trasforma nei turni delle squadre appena si avvia, così vale per chi c'è in quel momento */
@@ -1174,10 +1178,12 @@ async function goQ(i){
     l = qs();
     if (l[i]?.template) return;
   }
-  const up = { "quiz/config": {phase: "domanda", idx: i, start: TS, clueAt: TS, clues: 1, secs: qSecs(l[i])} };
+  /* intesa: prima la schermata "si prepara la squadra", senza parola né tempo; il via lo dà il presentatore */
+  const ready = l[i].type === "intesa" && !go;
+  const up = { "quiz/config": ready ? { phase: "pronti", idx: i } : {phase: "domanda", idx: i, start: TS, clueAt: TS, clues: 1, secs: qSecs(l[i])} };
   up["quiz/reveal/" + l[i].id] = null;
-  /* intesa: si parte dalla prima parola, già visibile sul proiettore */
-  const iw = l[i].type === "intesa" ? arr((SECRET[l[i].id] || {}).words) : [];
+  /* intesa: al via si parte dalla prima parola, subito visibile sul proiettore */
+  const iw = l[i].type === "intesa" && !ready ? arr((SECRET[l[i].id] || {}).words) : [];
   up["quiz/intesa/" + l[i].id] = iw.length ? { started: true, queue: iw.map((_, k) => k), ok: [], current: iw[0] } : null;
   up["quizDraw/" + l[i].id] = null;
   teams().forEach(t => up[`quiz/answers/${t.id}/${l[i].id}`] = null);
@@ -1389,6 +1395,13 @@ function viewProj(){
   if (!q || ph === "attesa") return (ST.settings?.cover ? full(ST.settings.cover) : `<div class="pj"><div class="pj-center"><div class="pj-title comic-title">${h(quizName())}</div></div></div>`) + corner + fs;
   const r = roundOf(q);
   if (ph === "intro") return (r.cover ? full(r.cover, r.title) : `<div class="pj"><div class="pj-center"><div class="pj-title comic-title">${h(r.title)}</div></div></div>`) + fs;
+  /* intesa: prima del via si vede solo chi tocca, così la squadra si mette in posizione */
+  if (ph === "pronti") {
+    const inR = qs().filter(x => x.round === q.round);
+    return `<div class="pj"><div class="pj-center"><div class="pj-tag">${h(r.title || "")} · ${inR.findIndex(x => x.id === q.id) + 1}/${inR.length}</div>
+      <div class="pj-ready">Si prepara</div><div class="pj-title comic-title">${h(teamName(q.team))}</div>
+      <div class="pj-tag">Chi indovina si mette di spalle allo schermo</div></div></div>` + corner + fs;
+  }
 
   const rv = reveal(q);
   const cl = c.clues || 1;
@@ -1451,6 +1464,9 @@ function viewPlayer(){
   if (!q) return wait("In attesa della prima domanda.");
   if (c.phase === "parziale") return partial(q, myTeam, c.shown, (a, b) => a + b, a => a);
   if (c.phase === "intro") return wait(`Sta per iniziare: <strong>${h(roundOf(q).title || "")}</strong>`);
+  if (c.phase === "pronti") return q.team === myTeam
+    ? wait(`<span class="big">🗣 Tocca a voi!</span><br>Preparatevi: chi indovina si mette di spalle al proiettore, gli altri davanti allo schermo. Il tempo parte al via del presentatore.`)
+    : wait(`Si prepara <strong>${h(teamName(q.team))}</strong>: tra poco tocca a loro.`);
   const mine = ST.answers?.[myTeam]?.[q.id]?.value;
   if (c.phase === "risposte") return head + `<div class="card" style="text-align:center"><p class="big">👀 Tempo scaduto!</p><p>Occhi sul proiettore…</p>${mine && !isBuzz(q) ? `<p class="muted">La vostra risposta: <strong>${h(mine)}</strong></p>` : ""}</div>`;
   if (c.phase === "soluzione") {
